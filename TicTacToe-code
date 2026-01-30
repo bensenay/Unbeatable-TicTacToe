@@ -1,0 +1,285 @@
+import tkinter as tk
+from tkinter import messagebox
+import random
+
+# -------------------------
+# minimax
+# -------------------------
+
+LIGNES_GAGNANTES = [
+    (0,1,2), (3,4,5), (6,7,8),
+    (0,3,6), (1,4,7), (2,5,8),
+    (0,4,8), (2,4,6)
+]
+
+def gagnant(board):
+    for a,b,c in LIGNES_GAGNANTES:
+        if board[a] != ' ' and board[a] == board[b] == board[c]:
+            return board[a]
+    return ' ' if ' ' in board else 'N'
+
+def ligne_gagnante(board):
+    for a,b,c in LIGNES_GAGNANTES:
+        if board[a] != ' ' and board[a] == board[b] == board[c]:
+            return (a,b,c)
+    return None
+
+def coups_jouables(board):
+    return [i for i, v in enumerate(board) if v == ' ']
+
+def evalue_terminal(board, profondeur_restante):
+    # Score du point de vue de X (X maximise, O minimise)
+    res = gagnant(board)
+    if res == 'X':
+        return 100 + profondeur_restante
+    if res == 'O':
+        return -100 - profondeur_restante
+    if res == 'N':
+        return 0
+    return None
+
+def minimax_alpha_beta(board, joueur, profondeur, alpha, beta):
+    terminal = evalue_terminal(board, profondeur)
+    if terminal is not None:
+        return None, terminal
+
+    if joueur == 'X':
+        best_move, best_score = None, float('-inf')
+        for coup in coups_jouables(board):
+            b2 = board[:]
+            b2[coup] = 'X'
+            _, score = minimax_alpha_beta(b2, 'O', profondeur-1, alpha, beta)
+            if score > best_score:
+                best_move, best_score = coup, score
+            alpha = max(alpha, best_score)
+            if beta <= alpha:
+                break
+        return best_move, best_score
+    else:
+        best_move, best_score = None, float('inf')
+        for coup in coups_jouables(board):
+            b2 = board[:]
+            b2[coup] = 'O'
+            _, score = minimax_alpha_beta(b2, 'X', profondeur-1, alpha, beta)
+            if score < best_score:
+                best_move, best_score = coup, score
+            beta = min(beta, best_score)
+            if beta <= alpha:
+                break
+        return best_move, best_score
+
+def meilleur_coup(board, ai):
+    # profondeur 9 = IA invincible
+    coup, _ = minimax_alpha_beta(board, ai, profondeur=9, alpha=float('-inf'), beta=float('inf'))
+    return coup
+
+# -------------------------
+# UI
+# -------------------------
+
+class TicTacToeGUI:
+    def __init__(self, root):
+        self.root = root
+        self.root.title("Tic-Tac-Toe — IA invincible (Minimax)")
+        self.root.resizable(False, False)
+
+        # thème
+        self.COL_BG = "#111827"
+        self.COL_PANEL = "#0B1220"
+        self.COL_TEXT = "#E5E7EB"
+        self.COL_MUTED = "#9CA3AF"
+        self.COL_BTN = "#1F2937"
+        self.COL_BTN_HOVER = "#374151"
+        self.COL_LAST = "#2563EB"
+        self.COL_WIN = "#10B981"
+        self.COL_CTRL = "#334155"
+        self.COL_CTRL_HOVER = "#475569"
+
+        self.root.configure(bg=self.COL_BG)
+
+        # état jeu
+        self.board = [' '] * 9
+        self.humain = 'X'
+        self.ai = 'O'
+        self.tour = 'X'
+        self.partie_finie = False
+        self.last_move = None
+
+        # header
+        header = tk.Frame(root, bg=self.COL_BG)
+        header.pack(padx=16, pady=(16, 8), fill="x")
+
+        title = tk.Label(header, text="Tic-Tac-Toe", fg=self.COL_TEXT, bg=self.COL_BG,
+                         font=("Helvetica", 24, "bold"))
+        title.pack(anchor="w")
+
+        self.status = tk.Label(header, text="", fg=self.COL_MUTED, bg=self.COL_BG,
+                               font=("Helvetica", 13))
+        self.status.pack(anchor="w", pady=(4, 0))
+
+        # plateau
+        panel = tk.Frame(root, bg=self.COL_PANEL)
+        panel.pack(padx=16, pady=(8, 14))
+
+        self.buttons = []
+
+        # ---- ICI: cases plus grosses (hauteur + padding) ----
+        CASE_WIDTH = 5          # largeur en "caractères"
+        CASE_HEIGHT = 3         # hauteur en "lignes" (augmente si tu veux encore plus)
+        CASE_FONT = ("Helvetica", 34, "bold")
+        PAD_X = 10
+        PAD_Y = 10
+        IPAD_X = 18
+        IPAD_Y = 22            # augmente IPAD_Y pour + de hauteur
+
+        for i in range(9):
+            btn = tk.Button(
+                panel,
+                text="",
+                width=CASE_WIDTH,
+                height=CASE_HEIGHT,
+                font=CASE_FONT,
+                bd=0,
+                relief="flat",
+                bg=self.COL_BTN,
+                fg=self.COL_TEXT,
+                activebackground=self.COL_BTN_HOVER,
+                activeforeground=self.COL_TEXT,
+                command=lambda idx=i: self.click_case(idx)
+            )
+            btn.grid(row=i//3, column=i%3, padx=PAD_X, pady=PAD_Y, ipadx=IPAD_X, ipady=IPAD_Y)
+            btn.bind("<Enter>", lambda e, b=btn: self._hover_on(b))
+            btn.bind("<Leave>", lambda e, b=btn: self._hover_off(b))
+            self.buttons.append(btn)
+
+        # controls
+        controls = tk.Frame(root, bg=self.COL_BG)
+        controls.pack(padx=16, pady=(0, 16), fill="x")
+
+        controls.grid_columnconfigure(0, weight=1)
+        controls.grid_columnconfigure(1, weight=1)
+
+        self.btn_restart = tk.Button(
+            controls, text="Recommencer",
+            font=("Helvetica", 12, "bold"),
+            bd=0, relief="flat",
+            bg=self.COL_CTRL, fg=self.COL_TEXT,
+            activebackground=self.COL_CTRL_HOVER,
+            command=self.reset
+        )
+        self.btn_restart.grid(row=0, column=0, sticky="ew", padx=(0, 8), ipady=8)
+
+        self.btn_side = tk.Button(
+            controls, text="Changer X/O",
+            font=("Helvetica", 12, "bold"),
+            bd=0, relief="flat",
+            bg=self.COL_CTRL, fg=self.COL_TEXT,
+            activebackground=self.COL_CTRL_HOVER,
+            command=self.toggle_side
+        )
+        self.btn_side.grid(row=0, column=1, sticky="ew", padx=(8, 0), ipady=8)
+
+        self.update_status()
+
+    def _hover_on(self, btn):
+        idx = self.buttons.index(btn)
+        if btn["state"] == tk.NORMAL and btn["text"] == "" and self.last_move != idx:
+            btn.configure(bg=self.COL_BTN_HOVER)
+
+    def _hover_off(self, btn):
+        idx = self.buttons.index(btn)
+        if self.last_move == idx and btn["text"] != "":
+            btn.configure(bg=self.COL_LAST)
+        else:
+            btn.configure(bg=self.COL_BTN)
+
+    def update_status(self):
+        res = gagnant(self.board)
+        if res == ' ':
+            self.status.config(text=f"Tour: {self.tour}   (Toi: {self.humain} | IA: {self.ai})")
+        elif res == 'N':
+            self.status.config(text="Partie nulle ✅")
+        else:
+            self.status.config(text=f"Gagnant: {res} 🏆")
+
+    def reset(self):
+        self.board = [' '] * 9
+        self.partie_finie = False
+        self.tour = 'X'
+        self.last_move = None
+
+        for b in self.buttons:
+            b.config(text="", state=tk.NORMAL, bg=self.COL_BTN)
+
+        self.update_status()
+
+        # si IA commence
+        if self.ai == 'X':
+            self.root.after(200, self.jouer_ia)
+
+    def toggle_side(self):
+        # inverse humain/IA et recommence
+        self.humain, self.ai = self.ai, self.humain
+        self.reset()
+
+    def click_case(self, idx):
+        if self.partie_finie or self.tour != self.humain:
+            return
+        if self.board[idx] != ' ':
+            return
+
+        self.jouer(idx, self.humain)
+        if not self.partie_finie:
+            self.root.after(200, self.jouer_ia)
+
+    def jouer(self, idx, joueur):
+        self.board[idx] = joueur
+        self.buttons[idx].config(text=joueur)
+
+        # reset old last_move color (si pas fin)
+        if self.last_move is not None and not self.partie_finie:
+            old = self.last_move
+            self.buttons[old].config(bg=self.COL_BTN)
+
+        self.last_move = idx
+        self.buttons[idx].config(bg=self.COL_LAST)
+
+        res = gagnant(self.board)
+        if res != ' ':
+            self.fin_partie(res)
+            return
+
+        self.tour = 'O' if self.tour == 'X' else 'X'
+        self.update_status()
+
+    def jouer_ia(self):
+        if self.partie_finie or self.tour != self.ai:
+            return
+
+        coup = meilleur_coup(self.board, self.ai)
+        if coup is None:
+            return
+        self.jouer(coup, self.ai)
+
+    def fin_partie(self, res):
+        self.partie_finie = True
+        for b in self.buttons:
+            b.config(state=tk.DISABLED)
+
+        lg = ligne_gagnante(self.board)
+        if lg is not None:
+            for i in lg:
+                self.buttons[i].config(bg=self.COL_WIN)
+
+        self.update_status()
+
+        if res == 'N':
+            messagebox.showinfo("Résultat", "Match nul — tu ne peux pas battre cette IA 🙂", parent=self.root)
+        else:
+            messagebox.showinfo("Résultat", f"{res} gagne !", parent=self.root)
+
+
+if __name__ == "__main__":
+    root = tk.Tk()
+    app = TicTacToeGUI(root)
+    root.mainloop()
